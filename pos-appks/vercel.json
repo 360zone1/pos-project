@@ -1,12 +1,29 @@
 {
-  "rewrites": [
+  "builds": [
     {
-      "source": "/api/(.*)",
-      "destination": "/pos-server/server.js"
+      "src": "pos-server/server.js",
+      "use": "@vercel/node"
     },
     {
+      "src": "pos-appks/index.html",
+      "use": "@vercel/static-build",
+      "config": { "distDir": "dist" }
+    }
+  ],
+  "routes": [
+    {
+      "src": "/api/(.*)",
+      "dest": "pos-server/server.js"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "pos-appks/index.html"
+    }
+  ],
+  "rewrites": [
+    {
       "source": "/(.*)",
-      "destination": "/dist/index.html"
+      "destination": "/pos-appks/dist/$1"
     }
   ]
 }

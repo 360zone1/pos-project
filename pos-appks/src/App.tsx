@@ -1,12 +1,34 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import axios from 'axios';
 import './App.css';
 import ProductList from './components/ProductList';
 import Cart from './components/Cart';
 import Orders from './components/Orders';
 
+interface Product {
+  id: number;
+  name: string;
+  price: number;
+  stock: number;
+}
+
 function App() {
+  const [products, setProducts] = useState<Product[]>([]);
   const [activeView] = useState('sales');
-  
+
+  const fetchProducts = async () => {
+    try {
+      const response = await axios.get('/api/products');
+      setProducts(response.data);
+    } catch (error) {
+      console.error("Error fetching products:", error);
+    }
+  };
+
+  useEffect(() => {
+    fetchProducts();
+  }, []);
+
   return (
     <div className="App">
       <header className="app-header">
@@ -16,7 +38,7 @@ function App() {
         {activeView === 'sales' && (
           <>
             <div className="products-container">
-              <ProductList />
+              <ProductList products={products} />
             </div>
             <div className="cart-container">
               <Cart />
