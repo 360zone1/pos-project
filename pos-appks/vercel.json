@@ -2,11 +2,11 @@
   "version": 2,
   "builds": [
     {
-      "src": "server.js",
+      "src": "pos-server/server.js",
       "use": "@vercel/node"
     },
     {
-      "src": "index.html",
+      "src": "pos-appks/package.json",
       "use": "@vercel/static-build",
       "config": {
         "distDir": "dist"
@@ -16,11 +16,11 @@
   "routes": [
     {
       "src": "/api/(.*)",
-      "dest": "server.js"
+      "dest": "/pos-server/server.js"
     },
     {
       "src": "/(.*)",
-      "dest": "index.html"
+      "dest": "/pos-appks/dist/index.html"
     }
   ]
 }
