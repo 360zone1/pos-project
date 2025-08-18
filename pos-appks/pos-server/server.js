@@ -2,10 +2,14 @@ const express = require('express');
 const { Pool } = require('pg');
 const cors = require('cors');
 const bodyParser = require('body-parser');
+const path = require('path'); // Path module import kia hai
 
 const app = express();
 app.use(cors());
 app.use(bodyParser.json());
+
+// Frontend ki static files ko serve karega
+app.use(express.static(path.join(__dirname, 'dist')));
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -153,6 +157,11 @@ app.get('/api/orders/:id', (req, res) => {
         };
         res.json(order);
     });
+});
+
+// Baqi sab routes ko index.html par redirect karega
+app.get('*', (req, res) => {
+    res.sendFile(path.join(__dirname, 'dist', 'index.html'));
 });
 
 module.exports = app;
