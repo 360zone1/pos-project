@@ -12,6 +12,8 @@ dist
 dist-ssr
 *.local
 
+Backup 17-08/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

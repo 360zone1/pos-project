@@ -7,13 +7,19 @@ const app = express();
 app.use(cors());
 app.use(bodyParser.json());
 
+
+
+
+
 const pool = new Pool({
-    user: 'postgres',
-    host: 'localhost',
-    database: 'pos_db',
-    password: 'Mynetworkdb1', // Yahan aapka PostgreSQL password hoga
-    port: 5432, // Default PostgreSQL port
+    connectionString: process.env.DATABASE_URL,
+    ssl: {
+        rejectUnauthorized: false
+    }
 });
+
+
+
 
 // Products fetch karne ka API
 app.get('/api/products', (req, res) => {
@@ -157,7 +163,4 @@ app.get('/api/orders/:id', (req, res) => {
     });
 });
 
-const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-    console.log(`Server is running on port ${PORT}`);
-});
+module.exports = app;

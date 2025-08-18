@@ -36,7 +36,7 @@ function App() {
 
   const fetchProducts = async () => {
     try {
-      const response = await axios.get('http://localhost:5000/api/products');
+      const response = await axios.get('/api/products');
       setProducts(response.data);
     } catch (error) {
       console.error("Error fetching products:", error);
@@ -45,355 +45,201 @@ function App() {
 
   const fetchOrders = async () => {
     try {
-      const response = await axios.get('http://localhost:5000/api/orders');
+      const response = await axios.get('/api/orders');
       setOrders(response.data);
     } catch (error) {
       console.error("Error fetching orders:", error);
     }
   };
 
-  const fetchOrderDetails = async (orderId: number) => {
+  const fetchOrderDetails = async (id: number) => {
     try {
-        const response = await axios.get(`http://localhost:5000/api/orders/${orderId}`);
-        const itemsWithParsedPrice = response.data.items.map((item: any) => ({
-            ...item,
-            price: parseFloat(item.price)
-        }));
-        
-        setSelectedOrder({
-            ...response.data,
-            items: itemsWithParsedPrice
-        });
+      const response = await axios.get(`/api/orders/${id}`);
+      setSelectedOrder(response.data);
     } catch (error) {
-        console.error("Error fetching order details:", error);
-        setSelectedOrder(null);
-    }
-  };
-  
-  const handleResetStock = async () => {
-    const confirmation = window.confirm("Kya aap waqai sab products ka stock reset karna chahte hain? Stock 100 par set ho jayega.");
-    if (confirmation) {
-      try {
-        const response = await axios.put('http://localhost:5000/api/products/reset-stock');
-        setPaymentMessage(response.data.message);
-        fetchProducts();
-      } catch (error) {
-        console.error("Error resetting stock:", error);
-        setPaymentMessage("Stock reset karne mein masla hua.");
-      }
-    }
-  };
-  
-  const handleUpdateStock = async (id: number) => {
-    const newStock = prompt('Naya stock daalen:');
-    if (newStock === null || isNaN(parseInt(newStock))) {
-        return; // User cancelled or entered invalid number
-    }
-    try {
-        await axios.put(`http://localhost:5000/api/products/${id}`, {
-            stock: parseInt(newStock)
-        });
-        setPaymentMessage('Stock update ho gaya!');
-        fetchProducts(); // Refresh products list
-    } catch (error) {
-        console.error("Error updating stock:", error);
-        setPaymentMessage("Stock update karne mein masla hua.");
+      console.error("Error fetching order details:", error);
     }
   };
 
   useEffect(() => {
-    fetchProducts();
-    fetchOrders();
-  }, []);
+    if (activeView === 'sales') {
+      fetchProducts();
+    } else if (activeView === 'orders') {
+      fetchOrders();
+    }
+  }, [activeView]);
 
-  const handleAddProduct = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!newProductName || !newProductPrice || !newProductStock) return;
+  const handleAddProduct = async () => {
     try {
-      await axios.post('http://localhost:5000/api/products', {
+      const newProduct = {
         name: newProductName,
         price: parseFloat(newProductPrice),
         stock: parseInt(newProductStock)
-      });
+      };
+      await axios.post('/api/products', newProduct);
       setNewProductName('');
       setNewProductPrice('');
       setNewProductStock('');
-      fetchProducts();
+      fetchProducts(); // Refresh product list
     } catch (error) {
       console.error("Error adding product:", error);
     }
   };
   
   const handleAddToOrder = (product: Product) => {
-    if (product.stock <= 0) {
-      setPaymentMessage("Yeh product out of stock hai.");
-      return;
+    const existingItem = order.find(item => item.id === product.id);
+    if (existingItem) {
+      setOrder(order.map(item =>
+        item.id === product.id
+          ? { ...item, quantity: item.quantity + 1 }
+          : item
+      ));
+    } else {
+      setOrder([...order, { ...product, quantity: 1, price: parseFloat(product.price) }]);
     }
-
-    setOrder(prevOrder => {
-      const existingItem = prevOrder.find(item => item.id === product.id);
-      if (existingItem) {
-        return prevOrder.map(item =>
-          item.id === product.id
-            ? { ...item, quantity: item.quantity + 1 }
-            : item
-        );
-      } else {
-        return [...prevOrder, { 
-          ...product, 
-          price: parseFloat(product.price), 
-          quantity: 1 
-        }];
-      }
-    });
-  };
-
-  const handleApplyDiscount = () => {
-    const currentSubTotal = order.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-    setDiscount(currentSubTotal * (discountPercentage / 100));
   };
   
-  const handleClearDiscount = () => {
-    setDiscount(0);
-    setDiscountPercentage(0);
+  const handleUpdateQuantity = (id: number, newQuantity: number) => {
+    if (newQuantity <= 0) {
+      setOrder(order.filter(item => item.id !== id));
+    } else {
+      setOrder(order.map(item =>
+        item.id === id ? { ...item, quantity: newQuantity } : item
+      ));
+    }
   };
 
+  const handleRemoveItem = (id: number) => {
+    setOrder(order.filter(item => item.id !== id));
+  };
+  
   const handleProcessPayment = async () => {
+    setPaymentMessage('');
     if (order.length === 0) {
       setPaymentMessage("Order khali hai, pehle kuch products add karen.");
       return;
     }
-    const finalTotal = totalAmount < 0 ? 0 : totalAmount;
-    if (cashReceived < finalTotal) {
-      setPaymentMessage("Cash Received Total Amount se kam hai.");
-      return;
+    
+    // Check if totalAmount is a valid number before sending
+    const calculatedTotal = order.reduce((total, item) => total + item.price * item.quantity, 0);
+    const totalWithDiscount = calculatedTotal - discount;
+
+    if (totalWithDiscount <= 0) {
+        setPaymentMessage("Discount total amount se ziyada hai. Payment nahi ho sakti.");
+        return;
     }
-
+    
     try {
-      await axios.post('http://localhost:5000/api/orders', {
-        order,
-        totalAmount: finalTotal,
-        discount,
+      const response = await axios.post('/api/orders', { order, totalAmount: totalWithDiscount, discount });
+      
+      const updatedProducts = products.map(p => {
+        const orderedItem = order.find(item => item.id === p.id);
+        if (orderedItem) {
+          return { ...p, stock: p.stock - orderedItem.quantity };
+        }
+        return p;
       });
-
-      const change = cashReceived - finalTotal;
-      setPaymentMessage(`Payment successful!\nTotal: ${finalTotal.toFixed(2)} SAR\nCash Received: ${cashReceived.toFixed(2)} SAR\nChange: ${change.toFixed(2)} SAR\nDiscount Applied: -${discount.toFixed(2)} SAR (${discountPercentage}%)`);
-
+      setProducts(updatedProducts);
+      setPaymentMessage(response.data.message);
       setOrder([]);
       setCashReceived(0);
       setDiscount(0);
       setDiscountPercentage(0);
-      fetchOrders();
-      fetchProducts(); 
-    } catch (error) {
-      if (axios.isAxiosError(error) && error.response && error.response.data && error.response.data.message) {
-        setPaymentMessage(error.response.data.message);
-      } else {
-        setPaymentMessage("Payment process mein masla hua.");
-      }
-      console.error(error);
+      setIsOrderPanelOpen(false); // Panel band karen
+    } catch (error: any) {
+      const errorMessage = error.response?.data?.message || "Payment process mein masla hua.";
+      setPaymentMessage(errorMessage);
     }
+  };
+
+  const handleApplyDiscount = () => {
+    const total = order.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const discountAmount = total * (discountPercentage / 100);
+    setDiscount(discountAmount);
   };
   
-  const handleRemoveFromOrder = (id: number) => {
-    setOrder(prevOrder => prevOrder.filter(item => item.id !== id));
-  };
-
-  const handleUpdateQuantity = (id: number, newQuantity: number) => {
-    if (newQuantity <= 0) {
-      handleRemoveFromOrder(id);
-    } else {
-      setOrder(prevOrder =>
-        prevOrder.map(item =>
-          item.id === id ? { ...item, quantity: newQuantity } : item
-        )
-      );
+  const handleResetStock = async () => {
+    try {
+      await axios.put('/api/products/reset-stock');
+      fetchProducts(); // Refresh products list
+      alert("All product stock has been reset to 100.");
+    } catch (error) {
+      console.error("Error resetting stock:", error);
+      alert("Stock reset karne mein masla hua.");
     }
   };
 
-  const subTotal = order.reduce((sum, item) => sum + (item.price * item.quantity), 0);
-  const totalAmount = subTotal - discount;
-  const changeDue = cashReceived > totalAmount ? cashReceived - totalAmount : 0;
+  const totalAmount = order.reduce((sum, item) => sum + item.price * item.quantity, 0) - discount;
+  const changeDue = cashReceived - totalAmount;
 
   const filteredProducts = products.filter(product =>
     product.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
-
+  
   return (
-    <div className="pos-layout">
-      <aside className="sidebar">
-        <div className="logo">POS Application</div>
-        <nav>
-          <ul>
-            <li onClick={() => setActiveView('sales')}>Sales Terminal</li>
-            <li onClick={() => setActiveView('orders')}>Orders</li>
-            <li>Reports</li>
-            <li>Settings</li>
-          </ul>
-        </nav>
-      </aside>
-
-      {activeView === 'sales' && (
-        <main className="main-content">
-          <header className="main-header">
-            <h2>Sales Terminal</h2>
-            <div className="user-info">
-              <span>User: Mohsin Khan</span>
-            </div>
-          </header>
-
-          <section className="product-area">
-            <h3>Add New Product</h3>
-            <form onSubmit={handleAddProduct} className="add-product-form">
-              <input 
-                type="text" 
-                placeholder="Product Name" 
-                value={newProductName}
-                onChange={(e) => setNewProductName(e.target.value)}
-                required
-              />
-              <input 
-                type="number" 
-                placeholder="Price" 
-                value={newProductPrice}
-                onChange={(e) => setNewProductPrice(e.target.value)}
-                required
-              />
-              <input 
-                type="number" 
-                placeholder="Stock" 
-                value={newProductStock}
-                onChange={(e) => setNewProductStock(e.target.value)}
-                required
-              />
-              <button type="submit">Add Product</button>
-              <button type="button" onClick={handleResetStock}>Reset All Stock</button>
-            </form>
-            
-            <div className="search-bar-container">
-              <input 
-                type="text"
-                placeholder="Search products..."
-                className="search-input"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-            
-            <h3>Product Catalog</h3>
-            <div className="product-grid">
-              {filteredProducts.map(product => (
-                <div 
-                  key={product.id} 
-                  className={`product-card ${product.stock <= 0 ? 'out-of-stock' : product.stock < 5 ? 'low-stock' : ''}`}
-                  onClick={() => handleAddToOrder(product)}
-                >
-                  <div>{product.name}</div>
-                  <div>{parseFloat(product.price).toFixed(2)} SAR</div>
-                  <div className="product-stock">Stock: {product.stock}</div>
-                  {product.stock <= 0 && (
-                      <button 
-                          className="update-stock-btn"
-                          onClick={(e) => {
-                              e.stopPropagation(); // Yeh zaroori hai taake card click na ho
-                              handleUpdateStock(product.id);
-                          }}
-                      >
-                          Update Stock
-                      </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          </section>
-        </main>
-      )}
-
-      {activeView === 'orders' && (
-        <main className="main-content">
-          <header className="main-header">
-            <h2>All Orders</h2>
-          </header>
-          {selectedOrder ? (
-              <div className="order-details-view">
-                  <button onClick={() => setSelectedOrder(null)} className="back-btn">← Back to Orders</button>
-                  <h3>Order #{selectedOrder.id}</h3>
-                  <p>Date: {new Date(selectedOrder.created_at).toLocaleString()}</p>
-                  <p>Total: {parseFloat(selectedOrder.total_amount).toFixed(2)} SAR</p>
-                  <p>Discount: {parseFloat(selectedOrder.discount).toFixed(2)} SAR</p>
-                  <h4>Items:</h4>
-                  <ul>
-                      {selectedOrder.items.map((item, index) => (
-                          <li key={index}>
-                              {item.name} (Qty: {item.quantity}) - {item.price.toFixed(2)} SAR each
-                          </li>
-                      ))}
-                  </ul>
-              </div>
-          ) : (
-              <div className="orders-list">
-                  <table>
-                      <thead>
-                          <tr>
-                              <th>Order ID</th>
-                              <th>Date</th>
-                              <th>Total Amount</th>
-                              <th>Discount</th>
-                              <th>Action</th>
-                          </tr>
-                      </thead>
-                      <tbody>
-                          {orders.map(order => (
-                              <tr key={order.id}>
-                                  <td>{order.id}</td>
-                                  <td>{new Date(order.created_at).toLocaleDateString()}</td>
-                                  <td>{parseFloat(order.total_amount).toFixed(2)} SAR</td>
-                                  <td>{parseFloat(order.discount).toFixed(2)} SAR</td>
-                                  <td><button onClick={() => fetchOrderDetails(order.id)}>View Details</button></td>
-                              </tr>
-                          ))}
-                      </tbody>
-                  </table>
-              </div>
-          )}
-        </main>
-      )}
-      
-      {activeView === 'sales' && (
-        <aside className={`right-panel ${isOrderPanelOpen ? 'open' : ''}`}>
-          <div className="order-summary">
-            <div className="order-header">
-              <h3>Current Order</h3>
-              <button className="close-btn" onClick={() => setIsOrderPanelOpen(false)}>X</button>
-            </div>
-            <ul className="order-list">
-              {order.map(item => (
-                <li key={item.id} className="order-item">
-                  <div className="item-details">
-                    {item.name}
-                    <span className="item-price"> ({item.price.toFixed(2)} SAR each)</span>
-                  </div>
-                  <div className="item-controls">
-                    <button onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}>-</button>
-                    <span className="item-quantity">{item.quantity}</span>
-                    <button onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}>+</button>
-                    <button className="remove-btn" onClick={() => handleRemoveFromOrder(item.id)}>X</button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <div className="totals-section">
-              <div className="sub-total">Subtotal: {subTotal.toFixed(2)} SAR</div>
-              {discount > 0 && (
-                <>
-                  <div className="discount-line">Discount: -{discount.toFixed(2)} SAR ({discountPercentage}%)</div>
-                  <button onClick={handleClearDiscount} className="clear-discount-btn">Clear Discount</button>
-                </>
-              )}
-              
-              <div className="discount-input-group">
-                  <input 
+    <div className="pos-main-layout">
+        <section className="product-catalog">
+            <header className="main-header">
+              <h1>Sales Terminal</h1>
+              <div className="pos-search">
+                  <input
                       type="text"
+                      placeholder="Search products..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                  />
+              </div>
+            </header>
+            <div className="product-list">
+                {filteredProducts.map(product => (
+                    <div key={product.id} className="product-card" onClick={() => handleAddToOrder(product)}>
+                        <img src={`https://placehold.co/150x150.png?text=${product.name}`} alt={product.name} />
+                        <h3>{product.name}</h3>
+                        <p>{product.price} SAR</p>
+                        <p>Stock: {product.stock}</p>
+                    </div>
+                ))}
+            </div>
+
+            <div className="manage-products">
+                <h2>Manage Products</h2>
+                <div className="add-product-form">
+                    <input type="text" placeholder="Product Name" value={newProductName} onChange={(e) => setNewProductName(e.target.value)} />
+                    <input type="number" placeholder="Price" value={newProductPrice} onChange={(e) => setNewProductPrice(e.target.value)} />
+                    <input type="number" placeholder="Stock" value={newProductStock} onChange={(e) => setNewProductStock(e.target.value)} />
+                    <button onClick={handleAddProduct}>Add Product</button>
+                    <button onClick={handleResetStock} className="reset-stock-btn">Reset All Stock</button>
+                </div>
+            </div>
+        </section>
+
+        {isOrderPanelOpen && (
+          <aside className="pos-right-panel">
+            <div className="order-panel-header">
+                <h2>Current Order</h2>
+                <button className="close-panel-btn" onClick={() => setIsOrderPanelOpen(false)}>X</button>
+            </div>
+            <div className="order-summary">
+              <ul>
+                {order.map(item => (
+                  <li key={item.id}>
+                    <span>{item.name}</span>
+                    <div className="quantity-controls">
+                        <button onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}>-</button>
+                        <span>{item.quantity}</span>
+                        <button onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}>+</button>
+                    </div>
+                    <span>{item.price * item.quantity} SAR</span>
+                    <button onClick={() => handleRemoveItem(item.id)}>X</button>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="discount-section">
+                  <label htmlFor="discount">Discount:</label>
+                  <input
+                      type="number"
+                      id="discount"
                       placeholder="Discount %"
                       value={discountPercentage}
                       onChange={e => setDiscountPercentage(parseFloat(e.target.value) || 0)}
@@ -432,9 +278,8 @@ function App() {
                 ))}
               </div>
             )}
-          </div>
-        </aside>
-      )}
+          </aside>
+        )}
     </div>
   );
 }
