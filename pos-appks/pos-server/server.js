@@ -7,19 +7,12 @@ const app = express();
 app.use(cors());
 app.use(bodyParser.json());
 
-
-
-
-
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     ssl: {
         rejectUnauthorized: false
     }
 });
-
-
-
 
 // Products fetch karne ka API
 app.get('/api/products', (req, res) => {
@@ -73,7 +66,6 @@ app.put('/api/products/:id', (req, res) => {
         res.status(200).json(results.rows[0]);
     });
 });
-
 
 // Naya order process karne ka API
 app.post('/api/orders', async (req, res) => {
