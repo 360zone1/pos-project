@@ -1,13 +1,12 @@
 {
-  "version": 2,
-  "routes": [
+  "rewrites": [
     {
-      "src": "/api/(.*)",
-      "dest": "/pos-server/server.js"
+      "source": "/api/(.*)",
+      "destination": "/pos-server/server.js"
     },
     {
-      "src": "/(.*)",
-      "dest": "/pos-appks/dist/index.html"
+      "source": "/(.*)",
+      "destination": "/dist/index.html"
     }
   ]
 }
